@@ -1,0 +1,15 @@
+### Analyse de la répartition chromatique du corpus
+
+**1. Une structuration en pôles chromatiques distincts**
+L'observation de la répartition spatiale sur l'axe des teintes (*hue*) révèle une structuration apparente en trois concentrations distinctes, alors que l'axe de la saturation présente une distribution beaucoup plus continue. Ces trois pôles s'organisent autour des dominantes rouge/jaune, d'un large spectre allant du cyan au bleu profond, et du rouge/mauve. Cette tripartition est particulièrement nette et saillante sur les images présentant une forte saturation. 
+
+**2. Le comportement de la saturation et l'illusion de continuum**
+En deçà d'un seuil de saturation (autour de 50), l'espace interstitiel entre ces pôles semble se combler. Toutefois, ce phénomène ne traduit pas l'apparition de nouvelles familles de couleurs, mais plutôt un effet d'achromatisme. À mesure que la saturation s'approche de zéro, les images tendent vers le gris, le noir ou le blanc. Mathématiquement, la valeur de la teinte (*hue*) d'une image désaturée perd de sa pertinence, créant un "bruit" statistique au bas du graphique qui donne l'illusion d'un continuum chromatique.
+
+**3. L'asymétrie des masses et le poids visuel**
+Au-delà de la position des couleurs, le graphique révèle une forte asymétrie dans la densité du corpus. On observe une concentration massive et particulièrement lourde dans le quadrant inférieur gauche (teintes de 0 à 50, saturation de 0 à 50). Cet amas écrasant indique que la dominante absolue du corpus se situe dans des ambiances chaudes, sombres ou fortement délavées, créant un poids visuel qui déséquilibre la composition globale par rapport aux autres pôles beaucoup plus clairsemés.
+
+**4. Résolution bipolaire et sémiotique du vide**
+Si l'on appréhende le spectre des teintes dans sa dimension circulaire (le cercle chromatique) et non linéaire, la tripartition initiale se résout en une stricte bipartition. Les pôles « rouge/jaune » et « rouge/mauve », situés aux deux extrémités du graphique, se rejoignent pour former un seul et même grand ensemble dialectiquement opposé au pôle des cyans/bleus. 
+
+De plus, cette opposition est accentuée par un vide signifiant : l'absence presque totale d'images dans le spectre des verts (entre 60 et 170 sur l'axe des teintes). La densité écrasante d'images dans les tons chauds et désaturés ancre visuellement le corpus dans les teintes de la chair. D'un point de vue sémiotique, cette asymétrie, couplée à l'absence radicale de vert (le végétal, le naturel), prend tout son sens pour une composition visuelle. Dans le cadre de ce projet, cette opposition bipolaire entre la carnation (les rouges/jaunes et magentas fusionnés) et le pôle des bleus/cyans (les teintes de l'écran, de la lumière numérique et du réseau) permet de traduire plastiquement la tension entre l'organique (même artificiel) et l'espace technologique.
