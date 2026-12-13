@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carte-CV Sphérique — Humanités Numériques</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts : Inter & Space Grotesk -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    
+    <!-- Three.js & Addons (OrbitControls, CSS2DRenderer) via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS2DRenderer.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Space Grotesk', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            950: '#070a13',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #070a13;
+            color: #f8fafc;
+            user-select: none;
+        }
+
+        /* Arrière-plan radial subtil derrière le canvas 3D */
+        #canvas-container {
+            background: radial-gradient(circle at 42% 50%, #111936 0%, #090d1a 55%, #05070e 100%);
+        }
+
+        /* Étiquettes 3D CSS2DRenderer */
+        .node-label {
+            font-family: 'Inter', sans-serif;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.01em;
+            color: #f1f5f9;
+            background: rgba(10, 15, 30, 0.78);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            padding: 4px 9px;
+            border-radius: 9999px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            white-space: nowrap;
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, opacity 0.25s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+            transform: translate(-50%, -145%);
+        }
+
+        .node-label:hover, .node-label.active {
+            background: rgba(30, 41, 75, 0.95);
+            border-color: rgba(255, 255, 255, 0.55);
+            transform: translate(-50%, -155%) scale(1.06);
+            z-index: 50 !important;
+        }
+
+        .node-label.star-label {
+            background: linear-gradient(135deg, rgba(244, 63, 94, 0.28), rgba(251, 191, 36, 0.28));
+            border: 1px solid rgba(251, 191, 36, 0.65);
+            color: #fef08a;
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+            font-size: 12px;
+            box-shadow: 0 0 18px rgba(251, 191, 36, 0.35);
+        }
+
+        .pole-label {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        .pole-north {
+            color: #38bdf8;
+            background: rgba(14, 165, 233, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+
+        .pole-south {
+            color: #c084fc;
+            background: rgba(168, 85, 247, 0.12);
+            border: 1px solid rgba(192, 132, 252, 0.35);
+        }
+
+        .equator-label {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.14em;
+            color: rgba(244, 114, 182, 0.85);
+            text-transform: uppercase;
+            pointer-events: none;
+        }
+
+        .labels-hidden .node-label:not(.active):not(.star-label) {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Scrollbar discrète pour le panneau latéral */
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.25);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.45);
+        }
+    </style>
+</head>
+<body class="flex flex-col md:flex-row h-screen w-screen overflow-hidden antialiased">
+
+    <!-- ZONE 3D PRINCIPALE -->
+    <main id="canvas-container" class="relative flex-1 h-[55vh] md:h-full w-full overflow-hidden">
+        
+        <!-- En-tête flottant minimaliste -->
+        <header class="absolute top-4 left-4 right-4 z-20 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+            <div class="pointer-events-auto bg-slate-900/75 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-3 shadow-xl max-w-md">
+                <div class="flex items-center gap-2">
+                    <span class="inline-block w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-rose-500 to-amber-300 animate-pulse"></span>
+                    <span class="text-[11px] font-semibold uppercase tracking-widest text-amber-300/90">Master Humanités Numériques</span>
+                </div>
+                <h1 class="font-display text-lg md:text-xl font-bold text-white mt-0.5">Carte-CV Sphérique</h1>
+                <p class="text-xs text-slate-300/85 mt-0.5 leading-relaxed">
+                    Cartographie des compétences, méthodes et engagements entre <span class="text-sky-400 font-medium">Pôle Machines</span> et <span class="text-purple-400 font-medium">Pôle Humains</span>.
+                </p>
+            </div>
+
+            <!-- Boutons d'actions rapides en haut à droite -->
+            <div class="pointer-events-auto flex flex-wrap items-center gap-2">
+                <button id="btn-toggle-labels" class="flex items-center gap-1.5 bg-slate-900/80 hover:bg-slate-800/90 backdrop-blur-md text-slate-200 border border-white/15 rounded-xl px-3 py-2 text-xs font-medium transition shadow-lg" title="Afficher ou masquer les étiquettes">
+                    <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
+                    <span id="label-toggle-text">Labels : ON</span>
+                </button>
+
+                <button id="btn-export-png" class="flex items-center gap-1.5 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white border border-white/20 rounded-xl px-3.5 py-2 text-xs font-semibold transition shadow-lg shadow-indigo-950/50" title="Télécharger une image PNG haute résolution avec légende">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span>Exporter PNG</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Notification toast discrète (remplace alert) -->
+        <div id="toast-notification" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 bg-slate-900/95 border border-emerald-400/40 text-emerald-200 px-4 py-2.5 rounded-xl text-xs font-medium shadow-2xl flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+            <span id="toast-message">Capture PNG générée !</span>
+        </div>
+
+        <!-- Barre de contrôles caméra en bas de la scène 3D -->
+        <div class="absolute bottom-4 left-4 right-4 z-20 flex flex-col items-center gap-2 pointer-events-none">
+            <div class="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-2xl p-1.5 shadow-2xl">
+                <button data-view="overview" class="view-btn active bg-white/15 text-white px-3 py-1.5 rounded-xl text-xs font-medium transition hover:bg-white/20">
+                    Vue d'ensemble
+                </button>
+                <button data-view="north" class="view-btn text-sky-300 px-3 py-1.5 rounded-xl text-xs font-medium transition hover:bg-sky-500/20">
+                    Pôle Machines
+                </button>
+                <button data-view="equator" class="view-btn text-amber-300 px-3 py-1.5 rounded-xl text-xs font-medium transition hover:bg-amber-500/20">
+                    Équateur / HN
+                </button>
+                <button data-view="south" class="view-btn text-purple-300 px-3 py-1.5 rounded-xl text-xs font-medium transition hover:bg-purple-500/20">
+                    Pôle Humains
+                </button>
+                <div class="h-4 w-[1px] bg-white/15 mx-0.5 hidden sm:block"></div>
+                <button id="btn-autorotate" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 transition hover:bg-emerald-500/25">
+                    <span id="autorotate-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                    <span>Rotation auto</span>
+                </button>
+            </div>
+            <p class="text-[11px] text-slate-400/80 hidden sm:block">
+                Cliquer-glisser pour pivoter • Molette pour zoomer • Cliquer sur un point pour explorer
+            </p>
+        </div>
+    </main>
+
+    <!-- PANNEAU LATÉRAL (Légende, Filtres & Fiche détaillée) -->
+    <aside class="w-full md:w-[400px] lg:w-[430px] h-[45vh] md:h-full bg-slate-900/90 backdrop-blur-xl border-t md:border-t-0 md:border-l border-white/10 flex flex-col z-30 shadow-2xl">
+        
+        <!-- Barre d'onglets / Retour vue générale -->
+        <div class="px-5 py-3.5 border-b border-white/10 flex items-center justify-between bg-slate-950/40 shrink-0">
+            <div class="flex items-center gap-2">
+                <button id="btn-show-overview" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/10 text-white hover:bg-white/15 transition">
+                    Légende & Liste (12)
+                </button>
+                <span id="active-badge" class="hidden text-xs font-medium px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                    Fiche sélectionnée
+                </span>
+            </div>
+            <span class="text-[11px] text-slate-400 font-mono">12 pts + 1 étoile</span>
+        </div>
+
+        <!-- Contenu défilant du panneau latéral -->
+        <div id="sidebar-scroll" class="flex-1 overflow-y-auto p-5 space-y-5">
+
+            <!-- VUE 1 : FICHE DÉTAILLÉE D'UN POINT (Masquée par défaut, affichée au clic) -->
+            <section id="detail-panel" class="hidden space-y-4 animate-fadeIn">
+                <button id="btn-back-legend" class="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                    Retour à la légende complète
+                </button>
+
+                <div id="detail-card" class="rounded-2xl bg-slate-800/60 border border-white/15 p-5 space-y-4 shadow-inner">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2 mb-2">
+                                <span id="detail-pole-badge" class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">Pôle</span>
+                                <span id="detail-domain-badge" class="text-[10px] font-semibold px-2.5 py-0.5 rounded-full border">Domaine</span>
+                            </div>
+                            <h2 id="detail-title" class="font-display text-xl font-bold text-white leading-snug">Titre de l'élément</h2>
+                        </div>
+                        <div id="detail-color-orb" class="w-8 h-8 rounded-full shrink-0 shadow-lg border border-white/30"></div>
+                    </div>
+
+                    <p id="detail-description" class="text-sm text-slate-200 leading-relaxed">
+                        Description détaillée...
+                    </p>
+
+                    <!-- Encart Lien Humanités Numériques -->
+                    <div class="rounded-xl bg-slate-950/60 border border-white/10 p-3.5">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-amber-300/90 mb-1 flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
+                            Apport en Humanités Numériques
+                        </div>
+                        <p id="detail-hn-link" class="text-xs text-slate-300 leading-relaxed">
+                            Lien transversal...
+                        </p>
+                    </div>
+
+                    <!-- Métriques : Durée, Plaisir, Mode -->
+                    <div class="grid grid-cols-3 gap-2.5 pt-1">
+                        <div class="bg-slate-900/80 border border-white/10 rounded-xl p-3">
+                            <span class="block text-[10px] uppercase tracking-wider text-slate-400">Durée</span>
+                            <span id="detail-duration" class="block text-xs font-semibold text-white mt-1">—</span>
+                        </div>
+                        <div class="bg-slate-900/80 border border-white/10 rounded-xl p-3">
+                            <span class="block text-[10px] uppercase tracking-wider text-slate-400">Plaisir</span>
+                            <div id="detail-pleasure" class="flex items-center gap-0.5 mt-1 text-amber-400 text-xs font-bold">
+                                ★★★★★
+                            </div>
+                        </div>
+                        <div class="bg-slate-900/80 border border-white/10 rounded-xl p-3">
+                            <span class="block text-[10px] uppercase tracking-wider text-slate-400">Modalité</span>
+                            <span id="detail-mode" class="block text-xs font-semibold text-white mt-1">—</span>
+                        </div>
+                    </div>
+
+                    <!-- Navigation Précédent / Suivant -->
+                    <div class="flex items-center justify-between pt-2 border-t border-white/10">
+                        <button id="btn-prev-node" class="text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition">
+                            ← Élément précédent
+                        </button>
+                        <button id="btn-next-node" class="text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition">
+                            Élément suivant →
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VUE 2 : PRÉSENTATION, LÉGENDE, FILTRES & LISTE DES 12 ÉLÉMENTS -->
+            <section id="overview-panel" class="space-y-5">
+                
+                <!-- Note d'intention -->
+                <div class="rounded-2xl bg-gradient-to-br from-slate-800/70 to-slate-900/70 border border-white/10 p-4 space-y-2">
+                    <h2 class="font-display text-sm font-bold text-white flex items-center gap-2">
+                        <span class="text-amber-400">✦</span> Une cartographie située
+                    </h2>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        Cette sphère relie mon bagage analytique et numérique (<strong class="text-sky-300 font-medium">Pôle Machines</strong>) à mon engagement citoyen, réflexif et corporel (<strong class="text-purple-300 font-medium">Pôle Humains</strong>). L'étoile <strong class="text-amber-300 font-medium">Humanités Numériques</strong> marque leur point de convergence sur l'Équateur.
+                    </p>
+                </div>
+
+                <!-- Légende visuelle -->
+                <div class="rounded-2xl bg-slate-800/40 border border-white/10 p-4 space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Légende de lecture</h3>
+                    
+                    <div class="space-y-2 text-xs">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-rose-500 to-amber-300 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.7)]"></span>
+                            <span class="text-slate-200"><strong>Étoile centrale :</strong> Convergence Humanités Numériques</span>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-3.5 h-3.5 rounded-full bg-sky-400 shrink-0"></span>
+                            <span class="text-slate-300"><strong>Cyan / Bleu :</strong> Culture numérique, modélisation & méthode</span>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-3.5 h-3.5 rounded-full bg-purple-400 shrink-0"></span>
+                            <span class="text-slate-300"><strong>Violet :</strong> Engagement citoyen & action collective (1 an)</span>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-3.5 h-3.5 rounded-full bg-amber-400 shrink-0"></span>
+                            <span class="text-slate-300"><strong>Ambre / Corail :</strong> Écriture, pensée critique & pratique corporelle</span>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Taille des sphères = Niveau de plaisir</span>
+                        <span class="flex items-center gap-1.5">
+                            <span class="inline-block w-2 h-2 rounded-full bg-slate-300"></span> 3/5
+                            <span class="inline-block w-3 h-3 rounded-full bg-slate-300"></span> 4/5
+                            <span class="inline-block w-4 h-4 rounded-full bg-slate-300"></span> 5/5
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Filtres interactifs -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Filtrer la sphère</h3>
+                        <button id="btn-reset-filters" class="text-[11px] text-sky-400 hover:underline hidden">Réinitialiser</button>
+                    </div>
+                    
+                    <!-- Filtre par domaine -->
+                    <div class="flex flex-wrap gap-1.5" id="domain-filters">
+                        <button data-domain="all" class="filter-domain-btn active bg-white/15 text-white border border-white/25 px-2.5 py-1 rounded-lg text-[11px] font-medium transition">
+                            Tout (12)
+                        </button>
+                        <button data-domain="numerique" class="filter-domain-btn bg-slate-800/70 text-sky-300 border border-sky-500/25 hover:bg-sky-500/15 px-2.5 py-1 rounded-lg text-[11px] font-medium transition">
+                            Numérique & Analyse
+                        </button>
+                        <button data-domain="citoyen" class="filter-domain-btn bg-slate-800/70 text-purple-300 border border-purple-500/25 hover:bg-purple-500/15 px-2.5 py-1 rounded-lg text-[11px] font-medium transition">
+                            Engagement citoyen
+                        </button>
+                        <button data-domain="pensee" class="filter-domain-btn bg-slate-800/70 text-amber-300 border border-amber-500/25 hover:bg-amber-500/15 px-2.5 py-1 rounded-lg text-[11px] font-medium transition">
+                            Pensée, Écriture & Corps
+                        </button>
+                    </div>
+
+                    <!-- Filtre par modalité (Équipe / Solo) -->
+                    <div class="flex items-center gap-1.5 pt-0.5" id="mode-filters">
+                        <span class="text-[11px] text-slate-400 mr-1">Mode :</span>
+                        <button data-mode="all" class="filter-mode-btn active bg-white/15 text-white px-2.5 py-1 rounded-lg text-[11px] font-medium transition">
+                            Tous
+                        </button>
+                        <button data-mode="equipe" class="filter-mode-btn bg-slate-800/70 text-slate-300 hover:bg-white/10 px-2.5 py-1 rounded-lg text-[11px] font-medium transition">
+                            Équipe / Collectif
+                        </button>
+                        <button data-mode="solo" class="filter-mode-btn bg-slate-800/70 text-slate-300 hover:bg-white/10 px-2.5 py-1 rounded-lg text-[11px] font-medium transition">
+                            Solo
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Liste interactive des éléments -->
+                <div class="space-y-2 pb-4">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Explorer les 12 éléments</h3>
+                    <div id="nodes-list" class="space-y-1.5">
+                        <!-- Généré dynamiquement en JS -->
+                    </div>
+                </div>
+
+            </section>
+        </div>
+    </aside>
+
+    <script>
+        // ============================================================================
+        // 1. DONNÉES DE LA CARTE-CV SPHÉRIQUE (1 Étoile + 12 Éléments)
+        // ============================================================================
+        const SPHERE_RADIUS = 5;
+
+        // Coordonnées sphériques :
+        // lat (latitude) : +90 = Pôle Nord (Machines), 0 = Équateur, -90 = Pôle Sud (Humains)
+        // lon (longitude) : en degrés autour de l'axe vertical (0 = face caméra initiale)
+        const cvElements = [
+            {
+                id: 'hn-star',
+                index: 0,
+                isStar: true,
+                title: 'Humanités Numériques',
+                shortTitle: '★ Humanités Numériques',
+                pole: 'Équateur — Point de convergence',
+                domain: 'convergence',
+                domainLabel: 'Convergence & Interdisciplinarité',
+                colorHex: '#fbbf24',
+                secondaryColorHex: '#f43f5e',
+                lat: 0,
+                lon: 0,
+                pleasure: 5,
+                duration: 'Projet de Master',
+                modeLabel: 'Interdisciplinaire',
+                modeFilter: 'all',
+                description: 'Point d’équilibre entre compréhension critique des outils numériques et interrogation des faits sociaux, culturels et politiques.',
+                hnLink: 'Articuler la maîtrise des données et des systèmes avec une approche réflexive, éthique et située des savoirs.'
+            },
+            // --- PÔLE MACHINES (NORD) : Approche recentrée sur le sens, la méthode et la démarche ---
+            {
+                id: 'vision',
+                index: 1,
+                title: 'Vision par ordinateur (Stage Self Retail)',
+                shortTitle: '1. Vision par ordinateur',
+                pole: 'Pôle Machines (Nord)',
+                domain: 'numerique',
+                domainLabel: 'Numérique & Analyse',
+                colorHex: '#38bdf8',
+                lat: 62,
+                lon: -38,
+                pleasure: 4,
+                duration: 'Stage',
+                modeLabel: 'Équipe',
+                modeFilter: 'equipe',
+                description: 'Compréhension des images, perception algorithmique et analyse d’usages concrets en environnement réel.',
+                hnLink: 'Comprendre comment une machine « voit » permet d’analyser critiquement la construction visuelle et les biais des systèmes de reconnaissance.'
+            },
+            {
+                id: 'ia-bdd',
+                index: 2,
+                title: 'Données & IA (Stage IA-BDD)',
+                shortTitle: '2. Données & IA',
+                pole: 'Pôle Machines (Nord)',
+                domain: 'numerique',
+                domainLabel: 'Numérique & Analyse',
+                colorHex: '#38bdf8',
+                lat: 56,
+                lon: 42,
+                pleasure: 4,
+                duration: 'Stage',
+                modeLabel: 'Équipe',
+                modeFilter: 'equipe',
+                description: 'Structuration de l’information, interrogation de corpus de données et compréhension des enjeux des modèles prédictifs.',
+                hnLink: 'Savoir modéliser, nettoyer et interroger un corpus est au cœur de la constitution d’archives numériques et de l’analyse quantitative en SHS.'
+            },
+            {
+                id: 'graphes',
+                index: 3,
+                title: 'Modélisation & Graphes',
+                shortTitle: '3. Modélisation & Graphes',
+                pole: 'Pôle Machines (Nord)',
+                domain: 'numerique',
+                domainLabel: 'Numérique & Analyse',
+                colorHex: '#0ea5e9',
+                lat: 36,
+                lon: 75,
+                pleasure: 4,
+                duration: 'Projet universitaire',
+                modeLabel: 'Équipe',
+                modeFilter: 'equipe',
+                description: 'Représentation des réseaux, formalisation de liens complexes et logique relationnelle.',
+                hnLink: 'L’analyse de réseaux est un outil majeur des humanités numériques pour cartographier des sociabilités, des circulations d’idées ou des corpus.'
+            },
+            {
+                id: 'parcours',
+                index: 4,
+                title: 'Parcours & Méthode (BUT + Prépa)',
+                shortTitle: '4. Parcours & Méthode',
+                pole: 'Pôle Machines (Nord)',
+                domain: 'numerique',
+                domainLabel: 'Numérique & Analyse',
+                colorHex: '#60a5fa',
+                lat: 44,
+                lon: -88,
+                pleasure: 3,
+                duration: '3 ans',
+                modeLabel: 'Mixte (Équipe & Solo)',
+                modeFilter: 'equipe',
+                description: 'Acquisition d’une rigueur analytique, d’une démarche scientifique structurée et d’une capacité d’abstraction.',
+                hnLink: 'Cette double culture offre une solide autonomie méthodologique pour dialoguer à égalité avec des équipes techniques comme avec des chercheurs en SHS.'
+            },
+            {
+                id: 'systemes-libres',
+                index: 5,
+                title: 'Culture numérique & Systèmes libres',
+                shortTitle: '5. Culture numérique & Libre',
+                pole: 'Pôle Machines (Nord)',
+                domain: 'numerique',
+                domainLabel: 'Numérique & Analyse',
+                colorHex: '#22d3ee',
+                lat: 20,
+                lon: -52,
+                pleasure: 5,
+                duration: 'Continu',
+                modeLabel: 'Solo',
+                modeFilter: 'solo',
+                description: 'Autonomie numérique, appropriation des environnements libres (Linux, conteneurisation) et compréhension de l’infrastructure matérielle.',
+                hnLink: 'La souveraineté sur ses outils et l’attachement aux communs numériques rejoignent une approche éthique et durable de la recherche.'
+            },
+
+            // --- PÔLE HUMAINS (SUD) : Engagement citoyen (1 an ponctuel), Pensée, Écriture & Judo ---
+            {
+                id: 'porte-a-porte',
+                index: 6,
+                title: 'Porte-à-porte',
+                shortTitle: '6. Porte-à-porte',
+                pole: 'Pôle Humains (Sud)',
+                domain: 'citoyen',
+                domainLabel: 'Engagement citoyen',
+                colorHex: '#c084fc',
+                lat: -76,
+                lon: 15,
+                pleasure: 3,
+                duration: '1 an (actions ponctuelles)',
+                modeLabel: 'Équipe',
+                modeFilter: 'equipe',
+                description: 'Point le plus au sud : rencontre directe, écoute active, dialogue et argumentation bienveillante face à des inconnus.',
+                hnLink: 'Expérience concrète de terrain et d’enquête sociale : savoir écouter la parole située des habitant·es sans filtre numérique.'
+            },
+            {
+                id: 'tractages',
+                index: 7,
+                title: 'Tractages',
+                shortTitle: '7. Tractages',
+                pole: 'Pôle Humains (Sud)',
+                domain: 'citoyen',
+                domainLabel: 'Engagement citoyen',
+                colorHex: '#a855f7',
+                lat: -52,
+                lon: -42,
+                pleasure: 3,
+                duration: '1 an (actions ponctuelles)',
+                modeLabel: 'Équipe',
+                modeFilter: 'equipe',
+                description: 'Aller vers l’autre dans l’espace public, synthétiser une idée complexe et transmettre un message court et percutant.',
+                hnLink: 'Capacité de médiation dans l’espace public et de synthèse éditoriale adaptée à des interlocuteurs variés.'
+            },
+            {
+                id: 'reunions',
+                index: 8,
+                title: 'Réunions militantes',
+                shortTitle: '8. Réunions militantes',
+                pole: 'Pôle Humains (Sud)',
+                domain: 'citoyen',
+                domainLabel: 'Engagement citoyen',
+                colorHex: '#9333ea',
+                lat: -32,
+                lon: 58,
+                pleasure: 4,
+                duration: '1 an (actions ponctuelles)',
+                modeLabel: 'Équipe',
+                modeFilter: 'equipe',
+                description: 'Intelligence collective, organisation d’actions, débat démocratique et prise de décision concertée.',
+                hnLink: 'Apprentissage de la gouvernance horizontale, de la conduite de projets collectifs et de l’argumentation construite.'
+            },
+            {
+                id: 'comm-stories',
+                index: 9,
+                title: 'Communication numérique (Stories)',
+                shortTitle: '9. Communication (Stories)',
+                pole: 'Pôle Humains (Proche Équateur)',
+                domain: 'citoyen',
+                domainLabel: 'Engagement citoyen',
+                colorHex: '#d946ef',
+                lat: -10,
+                lon: 24,
+                pleasure: 4,
+                duration: '1 an (actions ponctuelles)',
+                modeLabel: 'Solo',
+                modeFilter: 'solo',
+                description: 'Tout près de l’étoile Humanités Numériques : écriture pour un public, choix visuels et formats numériques engagés.',
+                hnLink: 'Passerelle directe entre message politique, rhétorique visuelle et maîtrise des formats éditoriaux numériques.'
+            },
+            {
+                id: 'ecriture',
+                index: 10,
+                title: 'Écriture et vulgarisation',
+                shortTitle: '10. Écriture & Vulgarisation',
+                pole: 'Pôle Humains (Sud)',
+                domain: 'pensee',
+                domainLabel: 'Pensée, Écriture & Corps',
+                colorHex: '#fb923c',
+                lat: -22,
+                lon: -68,
+                pleasure: 5,
+                duration: 'Continu',
+                modeLabel: 'Solo',
+                modeFilter: 'solo',
+                description: 'Rédaction critique, mise en récit et transmission claire et accessible d’idées complexes.',
+                hnLink: 'Compétence centrale pour la valorisation scientifique, l’éditorialisation numérique et la médiation culturelle.'
+            },
+            {
+                id: 'philosophie',
+                index: 11,
+                title: 'Philosophie',
+                shortTitle: '11. Philosophie',
+                pole: 'Pôle Humains (Sud)',
+                domain: 'pensee',
+                domainLabel: 'Pensée, Écriture & Corps',
+                colorHex: '#f59e0b',
+                lat: -46,
+                lon: 112,
+                pleasure: 5,
+                duration: 'Continu',
+                modeLabel: 'Solo',
+                modeFilter: 'solo',
+                description: 'Esprit critique, histoire des idées, questionnement de l’ordre établi, épistémologie et éthique.',
+                hnLink: 'Nourrit le recul critique face à la technique (éthique de l’IA, biais algorithmiques, philosophie de la technique).'
+            },
+            {
+                id: 'judo',
+                index: 12,
+                title: 'Judo',
+                shortTitle: '12. Judo',
+                pole: 'Pôle Humains (Sud)',
+                domain: 'pensee',
+                domainLabel: 'Pensée, Écriture & Corps',
+                colorHex: '#f43f5e',
+                lat: -62,
+                lon: -115,
+                pleasure: 4,
+                duration: 'Plusieurs années',
+                modeLabel: 'Équipe / Club',
+                modeFilter: 'equipe',
+                description: 'Maîtrise de soi, rapport au corps, adaptation à l’autre, respect des règles et persévérance.',
+                hnLink: 'Équilibre personnel et capacité à s’engager dans la durée avec rigueur, respect et sang-froid.'
+            }
+        ];
+
+        // ============================================================================
+        // 2. INITIALISATION DE LA SCÈNE THREE.JS
+        // ============================================================================
+        const container = document.getElementById('canvas-container');
+        let scene, camera, renderer, labelRenderer, controls;
+        let sphereGroup;
+        let nodeObjects = []; // Stocke les meshes, halos, labels et données
+        let starMesh, starRingMesh;
+        let isAutoRotating = true;
+        let labelsVisible = true;
+        let selectedNodeId = null;
+        let currentDomainFilter = 'all';
+        let currentModeFilter = 'all';
+
+        // Animation fluide de la caméra vers une cible
+        let cameraTween = null;
+
+        function latLonToVector3(latDeg, lonDeg, radius) {
+            const phi = THREE.MathUtils.degToRad(90 - latDeg);
+            const theta = THREE.MathUtils.degToRad(lonDeg + 90);
+            return new THREE.Vector3(
+                -radius * Math.sin(phi) * Math.cos(theta),
+                radius * Math.cos(phi),
+                radius * Math.sin(phi) * Math.sin(theta)
+            );
+        }
+
+        function initThree() {
+            scene = new THREE.Scene();
+
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
+            camera.position.set(0, 2.2, 15.5);
+
+            // WebGLRenderer avec preserveDrawingBuffer: true pour l'export PNG
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                alpha: true,
+                preserveDrawingBuffer: true
+            });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // CSS2DRenderer pour des étiquettes nettes et nettes à toutes les résolutions
+            labelRenderer = new THREE.CSS2DRenderer();
+            labelRenderer.setSize(width, height);
+            labelRenderer.domElement.style.position = 'absolute';
+            labelRenderer.domElement.style.top = '0px';
+            labelRenderer.domElement.style.left = '0px';
+            labelRenderer.domElement.style.pointerEvents = 'none';
+            container.appendChild(labelRenderer.domElement);
+
+            // OrbitControls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 8.5;
+            controls.maxDistance = 26;
+            controls.enablePan = false;
+            controls.autoRotate = isAutoRotating;
+            controls.autoRotateSpeed = 0.85;
+
+            // Stopper la rotation auto dès que l'utilisateur manipule manuellement
+            controls.addEventListener('start', () => {
+                cameraTween = null;
+                if (isAutoRotating) {
+                    setAutoRotate(false);
+                }
+            });
+
+            // Lumières
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+            scene.add(ambientLight);
+
+            const northLight = new THREE.PointLight(0x38bdf8, 1.4, 30);
+            northLight.position.set(6, 10, 8);
+            scene.add(northLight);
+
+            const southLight = new THREE.PointLight(0xc084fc, 1.3, 30);
+            southLight.position.set(-6, -10, 8);
+            scene.add(southLight);
+
+            const equatorLight = new THREE.PointLight(0xfbbf24, 1.2, 20);
+            equatorLight.position.set(0, 0, 10);
+            scene.add(equatorLight);
+
+            // Groupe principal de la sphère
+            sphereGroup = new THREE.Group();
+            scene.add(sphereGroup);
+
+            buildGlobeGeometry();
+            buildNodesAndLabels();
+            setupRaycasting();
+        }
+
+        // Construction de la sphère translucide, méridiens, parallèles, Équateur et Pôles
+        function buildGlobeGeometry() {
+            // 1. Sphère centrale translucide avec shader dégradé Nord (Cyan) -> Équateur (Rose) -> Sud (Violet)
+            const sphereGeo = new THREE.SphereGeometry(SPHERE_RADIUS * 0.985, 64, 64);
+            const sphereMat = new THREE.ShaderMaterial({
+                transparent: true,
+                depthWrite: false,
+                side: THREE.FrontSide,
+                uniforms: {
+                    colorNorth: { value: new THREE.Color('#0ea5e9') },
+                    colorEquator: { value: new THREE.Color('#ec4899') },
+                    colorSouth: { value: new THREE.Color('#9333ea') }
+                },
+                vertexShader: `
+                    varying vec3 vNormal;
+                    varying vec3 vPosition;
+                    void main() {
+                        vNormal = normalize(normalMatrix * normal);
+                        vPosition = position;
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 colorNorth;
+                    uniform vec3 colorEquator;
+                    uniform vec3 colorSouth;
+                    varying vec3 vNormal;
+                    varying vec3 vPosition;
+                    void main() {
+                        float yNorm = clamp(vPosition.y / ${SPHERE_RADIUS.toFixed(1)}, -1.0, 1.0);
+                        vec3 col;
+                        if (yNorm >= 0.0) {
+                            col = mix(colorEquator, colorNorth, pow(yNorm, 0.75));
+                        } else {
+                            col = mix(colorEquator, colorSouth, pow(-yNorm, 0.75));
+                        }
+                        // Effet Fresnel subtil sur les bords
+                        float fresnel = pow(1.0 - abs(dot(vNormal, vec3(0.0, 0.0, 1.0))), 2.2);
+                        float alpha = 0.07 + fresnel * 0.24;
+                        gl_FragColor = vec4(col, alpha);
+                    }
+                `
+            });
+            const mainSphere = new THREE.Mesh(sphereGeo, sphereMat);
+            sphereGroup.add(mainSphere);
+
+            // 2. Méridiens et parallèles fins
+            const gridMaterial = new THREE.LineBasicMaterial({
+                color: 0x94a3b8,
+                transparent: true,
+                opacity: 0.14
+            });
+
+            // Parallèles (-60°, -30°, +30°, +60°)
+            [-60, -30, 30, 60].forEach(lat => {
+                const rad = SPHERE_RADIUS * Math.cos(THREE.MathUtils.degToRad(lat));
+                const y = SPHERE_RADIUS * Math.sin(THREE.MathUtils.degToRad(lat));
+                const pts = [];
+                for (let i = 0; i <= 96; i++) {
+                    const a = (i / 96) * Math.PI * 2;
+                    pts.push(new THREE.Vector3(Math.cos(a) * rad, y, Math.sin(a) * rad));
+                }
+                const geo = new THREE.BufferGeometry().setFromPoints(pts);
+                sphereGroup.add(new THREE.Line(geo, gridMaterial));
+            });
+
+            // Méridiens (tous les 30°)
+            for (let lon = 0; lon < 180; lon += 30) {
+                const pts = [];
+                for (let i = 0; i <= 96; i++) {
+                    const a = (i / 96) * Math.PI * 2;
+                    const x = SPHERE_RADIUS * Math.cos(a) * Math.cos(THREE.MathUtils.degToRad(lon));
+                    const y = SPHERE_RADIUS * Math.sin(a);
+                    const z = SPHERE_RADIUS * Math.cos(a) * Math.sin(THREE.MathUtils.degToRad(lon));
+                    pts.push(new THREE.Vector3(x, y, z));
+                }
+                const geo = new THREE.BufferGeometry().setFromPoints(pts);
+                sphereGroup.add(new THREE.Line(geo, gridMaterial));
+            }
+
+            // 3. Anneau lumineux pour l'Équateur
+            const equatorGeo = new THREE.TorusGeometry(SPHERE_RADIUS * 1.006, 0.032, 16, 128);
+            equatorGeo.rotateX(Math.PI / 2);
+            const equatorMat = new THREE.MeshBasicMaterial({
+                color: 0xf472b6,
+                transparent: true,
+                opacity: 0.85
+            });
+            const equatorRing = new THREE.Mesh(equatorGeo, equatorMat);
+            sphereGroup.add(equatorRing);
+
+            // Halo extérieur doux autour de l'Équateur
+            const equatorGlowGeo = new THREE.TorusGeometry(SPHERE_RADIUS * 1.006, 0.09, 16, 128);
+            equatorGlowGeo.rotateX(Math.PI / 2);
+            const equatorGlowMat = new THREE.MeshBasicMaterial({
+                color: 0xfbbf24,
+                transparent: true,
+                opacity: 0.22
+            });
+            sphereGroup.add(new THREE.Mesh(equatorGlowGeo, equatorGlowMat));
+
+            // 4. Axe vertical central discret entre les deux pôles
+            const axisPts = [
+                new THREE.Vector3(0, -SPHERE_RADIUS * 1.18, 0),
+                new THREE.Vector3(0, SPHERE_RADIUS * 1.18, 0)
+            ];
+            const axisGeo = new THREE.BufferGeometry().setFromPoints(axisPts);
+            const axisMat = new THREE.LineDashedMaterial({
+                color: 0x64748b,
+                dashSize: 0.25,
+                gapSize: 0.2,
+                transparent: true,
+                opacity: 0.35
+            });
+            const axisLine = new THREE.Line(axisGeo, axisMat);
+            axisLine.computeLineDistances();
+            sphereGroup.add(axisLine);
+
+            // 5. Étiquettes des Pôles et de l'Équateur
+            const northDiv = document.createElement('div');
+            northDiv.className = 'pole-label pole-north';
+            northDiv.textContent = '▲ PÔLE MACHINES';
+            const northLabel = new THREE.CSS2DObject(northDiv);
+            northLabel.position.set(0, SPHERE_RADIUS * 1.24, 0);
+            sphereGroup.add(northLabel);
+
+            const southDiv = document.createElement('div');
+            southDiv.className = 'pole-label pole-south';
+            southDiv.textContent = '▼ PÔLE HUMAINS';
+            const southLabel = new THREE.CSS2DObject(southDiv);
+            southLabel.position.set(0, -SPHERE_RADIUS * 1.24, 0);
+            sphereGroup.add(southLabel);
+
+            const eqDiv = document.createElement('div');
+            eqDiv.className = 'equator-label';
+            eqDiv.textContent = '— ÉQUATEUR —';
+            const eqLabel = new THREE.CSS2DObject(eqDiv);
+            eqLabel.position.set(0, 0, -SPHERE_RADIUS * 1.06);
+            sphereGroup.add(eqLabel);
+
+            // 6. Particules d'arrière-plan subtiles pour la profondeur
+            const starsGeo = new THREE.BufferGeometry();
+            const starCount = 260;
+            const starPositions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount * 3; i += 3) {
+                const r = 18 + Math.random() * 25;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                starPositions[i] = r * Math.sin(phi) * Math.cos(theta);
+                starPositions[i + 1] = r * Math.cos(phi);
+                starPositions[i + 2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            starsGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+            const starsMat = new THREE.PointsMaterial({
+                color: 0x94a3b8,
+                size: 0.09,
+                transparent: true,
+                opacity: 0.45
+            });
+            scene.add(new THREE.Points(starsGeo, starsMat));
+        }
+
+        // Création des 12 points + l'Étoile centrale Humanités Numériques
+        function buildNodesAndLabels() {
+            cvElements.forEach(item => {
+                const pos = latLonToVector3(item.lat, item.lon, SPHERE_RADIUS);
+                const group = new THREE.Group();
+                group.position.copy(pos);
+
+                let mesh, haloMesh;
+
+                if (item.isStar) {
+                    // Étoile 3D brillante sur l'Équateur
+                    const starShape = new THREE.Shape();
+                    const spikes = 5;
+                    const outerR = 0.42;
+                    const innerR = 0.19;
+                    for (let i = 0; i < spikes * 2; i++) {
+                        const r = i % 2 === 0 ? outerR : innerR;
+                        const angle = (i * Math.PI) / spikes - Math.PI / 2;
+                        const x = Math.cos(angle) * r;
+                        const y = Math.sin(angle) * r;
+                        if (i === 0) starShape.moveTo(x, y);
+                        else starShape.lineTo(x, y);
+                    }
+                    starShape.closePath();
+
+                    const extrudeSettings = {
+                        depth: 0.12,
+                        bevelEnabled: true,
+                        bevelSegments: 2,
+                        steps: 1,
+                        bevelSize: 0.03,
+                        bevelThickness: 0.03
+                    };
+                    const starGeo = new THREE.ExtrudeGeometry(starShape, extrudeSettings);
+                    starGeo.center();
+
+                    const starMat = new THREE.MeshStandardMaterial({
+                        color: 0xfbbf24,
+                        emissive: 0xf43f5e,
+                        emissiveIntensity: 0.55,
+                        roughness: 0.2,
+                        metalness: 0.7
+                    });
+                    mesh = new THREE.Mesh(starGeo, starMat);
+                    starMesh = mesh;
+
+                    // Anneau orbital autour de l'étoile
+                    const ringGeo = new THREE.TorusGeometry(0.55, 0.02, 12, 48);
+                    const ringMat = new THREE.MeshBasicMaterial({
+                        color: 0xfde047,
+                        transparent: true,
+                        opacity: 0.75
+                    });
+                    starRingMesh = new THREE.Mesh(ringGeo, ringMat);
+                    group.add(starRingMesh);
+
+                    // Halo lumineux
+                    const haloGeo = new THREE.SphereGeometry(0.65, 24, 24);
+                    const haloMat = new THREE.MeshBasicMaterial({
+                        color: 0xfbbf24,
+                        transparent: true,
+                        opacity: 0.22
+                    });
+                    haloMesh = new THREE.Mesh(haloGeo, haloMat);
+                    group.add(haloMesh);
+                } else {
+                    // Taille proportionnelle au niveau de plaisir (3 -> 0.18, 4 -> 0.24, 5 -> 0.31)
+                    const radiusMap = { 1: 0.13, 2: 0.15, 3: 0.18, 4: 0.24, 5: 0.31 };
+                    const nodeRadius = radiusMap[item.pleasure] || 0.22;
+
+                    const geo = new THREE.SphereGeometry(nodeRadius, 32, 32);
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: new THREE.Color(item.colorHex),
+                        emissive: new THREE.Color(item.colorHex),
+                        emissiveIntensity: 0.35,
+                        roughness: 0.25,
+                        metalness: 0.2,
+                        transparent: true,
+                        opacity: 1
+                    });
+                    mesh = new THREE.Mesh(geo, mat);
+
+                    // Halo extérieur translucide
+                    const haloGeo = new THREE.SphereGeometry(nodeRadius * 1.55, 24, 24);
+                    const haloMat = new THREE.MeshBasicMaterial({
+                        color: new THREE.Color(item.colorHex),
+                        transparent: true,
+                        opacity: 0.22
+                    });
+                    haloMesh = new THREE.Mesh(haloGeo, haloMat);
+                    group.add(haloMesh);
+
+                    // Ligne de connexion discrète vers l'Étoile Humanités Numériques (pour les éléments clés)
+                    if (item.id === 'comm-stories' || item.id === 'systemes-libres' || item.id === 'ecriture') {
+                        const starPos = latLonToVector3(0, 0, SPHERE_RADIUS);
+                        const curveMid = pos.clone().add(starPos).multiplyScalar(0.5).normalize().multiplyScalar(SPHERE_RADIUS * 1.03);
+                        const curve = new THREE.QuadraticBezierCurve3(pos, curveMid, starPos);
+                        const linkGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(32));
+                        const linkMat = new THREE.LineBasicMaterial({
+                            color: 0xfbbf24,
+                            transparent: true,
+                            opacity: 0.28
+                        });
+                        sphereGroup.add(new THREE.Line(linkGeo, linkMat));
+                    }
+                }
+
+                mesh.userData = { id: item.id };
+                group.add(mesh);
+
+                // Étiquette flottante HTML (CSS2DObject)
+                const labelDiv = document.createElement('div');
+                labelDiv.className = 'node-label' + (item.isStar ? ' star-label' : '');
+                labelDiv.textContent = item.shortTitle;
+                labelDiv.dataset.id = item.id;
+
+                labelDiv.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    selectElement(item.id, true);
+                });
+
+                const labelObj = new THREE.CSS2DObject(labelDiv);
+                labelObj.position.set(0, 0.15, 0);
+                group.add(labelObj);
+
+                sphereGroup.add(group);
+
+                nodeObjects.push({
+                    data: item,
+                    group,
+                    mesh,
+                    haloMesh,
+                    labelDiv,
+                    labelObj
+                });
+            });
+        }
+
+        // ============================================================================
+        // 3. INTERACTIONS 3D (Raycasting clic & survol)
+        // ============================================================================
+        function setupRaycasting() {
+            const raycaster = new THREE.Raycaster();
+            const mouse = new THREE.Vector2();
+            let pointerDownPos = { x: 0, y: 0 };
+
+            renderer.domElement.addEventListener('pointerdown', (e) => {
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+            });
+
+            renderer.domElement.addEventListener('pointermove', (e) => {
+                const rect = renderer.domElement.getBoundingClientRect();
+                mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+                raycaster.setFromCamera(mouse, camera);
+                const meshes = nodeObjects.map(n => n.mesh);
+                const intersects = raycaster.intersectObjects(meshes, false);
+
+                if (intersects.length > 0) {
+                    renderer.domElement.style.cursor = 'pointer';
+                } else {
+                    renderer.domElement.style.cursor = 'grab';
+                }
+            });
+
+            renderer.domElement.addEventListener('pointerup', (e) => {
+                const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+                // Déclenche la sélection uniquement si ce n'était pas un glissement de caméra
+                if (dist < 6) {
+                    const rect = renderer.domElement.getBoundingClientRect();
+                    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+                    raycaster.setFromCamera(mouse, camera);
+                    const meshes = nodeObjects.map(n => n.mesh);
+                    const intersects = raycaster.intersectObjects(meshes, false);
+
+                    if (intersects.length > 0) {
+                        const clickedId = intersects[0].object.userData.id;
+                        selectElement(clickedId, true);
+                    }
+                }
+            });
+        }
+
+        // ============================================================================
+        // 4. LOGIQUE DE SÉLECTION, FILTRAGE ET CAMÉRA
+        // ============================================================================
+        function selectElement(id, focusCamera = false) {
+            const node = nodeObjects.find(n => n.data.id === id);
+            if (!node) return;
+
+            selectedNodeId = id;
+            const item = node.data;
+
+            // Mise à jour visuelle sur la sphère
+            nodeObjects.forEach(n => {
+                const isSel = n.data.id === id;
+                n.labelDiv.classList.toggle('active', isSel);
+                if (!n.data.isStar) {
+                    n.mesh.material.emissiveIntensity = isSel ? 0.85 : 0.35;
+                    n.haloMesh.material.opacity = isSel ? 0.52 : 0.22;
+                }
+            });
+
+            // Mise à jour de la liste latérale
+            document.querySelectorAll('.node-list-item').forEach(el => {
+                el.classList.toggle('ring-1', el.dataset.id === id);
+                el.classList.toggle('ring-white/40', el.dataset.id === id);
+                el.classList.toggle('bg-white/15', el.dataset.id === id);
+            });
+
+            // Remplissage du panneau de détail
+            document.getElementById('detail-title').textContent = item.title;
+            document.getElementById('detail-description').textContent = item.description;
+            document.getElementById('detail-hn-link').textContent = item.hnLink;
+            document.getElementById('detail-duration').textContent = item.duration;
+            document.getElementById('detail-mode').textContent = item.modeLabel;
+
+            // Étoiles de plaisir
+            const starsStr = '★'.repeat(item.pleasure) + '☆'.repeat(5 - item.pleasure);
+            document.getElementById('detail-pleasure').innerHTML = `<span>${starsStr}</span> <span class="text-[11px] text-slate-400 ml-1">(${item.pleasure}/5)</span>`;
+
+            // Badges couleurs
+            const orb = document.getElementById('detail-color-orb');
+            orb.style.background = item.isStar
+                ? 'linear-gradient(135deg, #fbbf24, #f43f5e)'
+                : item.colorHex;
+
+            const poleBadge = document.getElementById('detail-pole-badge');
+            poleBadge.textContent = item.pole;
+            if (item.pole.includes('Machines')) {
+                poleBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300';
+            } else if (item.pole.includes('Humains')) {
+                poleBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300';
+            } else {
+                poleBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300';
+            }
+
+            const domainBadge = document.getElementById('detail-domain-badge');
+            domainBadge.textContent = item.domainLabel;
+            domainBadge.style.borderColor = item.colorHex + '66';
+            domainBadge.style.color = item.colorHex;
+
+            // Affichage du panneau détail
+            document.getElementById('overview-panel').classList.add('hidden');
+            document.getElementById('detail-panel').classList.remove('hidden');
+            document.getElementById('active-badge').classList.remove('hidden');
+            document.getElementById('sidebar-scroll').scrollTop = 0;
+
+            // Orienter la caméra vers le point sélectionné
+            if (focusCamera) {
+                setAutoRotate(false);
+                const worldPos = new THREE.Vector3();
+                node.group.getWorldPosition(worldPos);
+                const targetCamPos = worldPos.clone().normalize().multiplyScalar(14.2);
+                animateCameraTo(targetCamPos);
+            }
+        }
+
+        function showOverviewPanel() {
+            selectedNodeId = null;
+            document.getElementById('detail-panel').classList.add('hidden');
+            document.getElementById('overview-panel').classList.remove('hidden');
+            document.getElementById('active-badge').classList.add('hidden');
+
+            nodeObjects.forEach(n => {
+                n.labelDiv.classList.remove('active');
+                if (!n.data.isStar) {
+                    n.mesh.material.emissiveIntensity = 0.35;
+                    n.haloMesh.material.opacity = 0.22;
+                }
+            });
+
+            document.querySelectorAll('.node-list-item').forEach(el => {
+                el.classList.remove('ring-1', 'ring-white/40', 'bg-white/15');
+            });
+        }
+
+        // Filtrage visuel sur la sphère et dans la liste
+        function applyFilters() {
+            const hasFilter = currentDomainFilter !== 'all' || currentModeFilter !== 'all';
+            document.getElementById('btn-reset-filters').classList.toggle('hidden', !hasFilter);
+
+            nodeObjects.forEach(n => {
+                if (n.data.isStar) return; // L'étoile reste toujours visible
+
+                const matchDomain = currentDomainFilter === 'all' || n.data.domain === currentDomainFilter;
+                const matchMode = currentModeFilter === 'all' || n.data.modeFilter === currentModeFilter;
+                const isVisible = matchDomain && matchMode;
+
+                n.mesh.material.opacity = isVisible ? 1.0 : 0.14;
+                n.haloMesh.material.opacity = isVisible ? 0.22 : 0.02;
+                n.labelDiv.style.opacity = isVisible ? (labelsVisible ? '1' : '0') : '0.15';
+                n.labelDiv.style.pointerEvents = isVisible ? 'auto' : 'none';
+            });
+
+            renderNodesList();
+        }
+
+        // Génération de la liste des 12 éléments dans la barre latérale
+        function renderNodesList() {
+            const listContainer = document.getElementById('nodes-list');
+            listContainer.innerHTML = '';
+
+            const items = cvElements.filter(item => !item.isStar);
+
+            items.forEach(item => {
+                const matchDomain = currentDomainFilter === 'all' || item.domain === currentDomainFilter;
+                const matchMode = currentModeFilter === 'all' || item.modeFilter === currentModeFilter;
+                if (!matchDomain || !matchMode) return;
+
+                const btn = document.createElement('button');
+                btn.className = 'node-list-item w-full text-left flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-800/50 hover:bg-slate-800/90 border border-white/5 hover:border-white/15 transition';
+                btn.dataset.id = item.id;
+
+                const stars = '★'.repeat(item.pleasure);
+                btn.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${item.colorHex}; box-shadow: 0 0 8px ${item.colorHex}88;"></span>
+                        <div class="truncate">
+                            <div class="text-xs font-medium text-slate-100 truncate">${item.title}</div>
+                            <div class="text-[10px] text-slate-400 truncate">${item.pole} • ${item.duration}</div>
+                        </div>
+                    </div>
+                    <div class="text-[10px] text-amber-400/90 shrink-0 font-mono">${stars}</div>
+                `;
+
+                btn.addEventListener('click', () => selectElement(item.id, true));
+                listContainer.appendChild(btn);
+            });
+
+            if (listContainer.children.length === 0) {
+                listContainer.innerHTML = `<p class="text-xs text-slate-400 italic py-3 text-center">Aucun élément ne correspond à cette combinaison de filtres.</p>`;
+            }
+        }
+
+        // ============================================================================
+        // 5. CONTRÔLES CAMÉRA & VUES PRÉDÉFINIES
+        // ============================================================================
+        function animateCameraTo(targetPosition) {
+            cameraTween = {
+                startPos: camera.position.clone(),
+                endPos: targetPosition.clone(),
+                progress: 0
+            };
+        }
+
+        function setAutoRotate(state) {
+            isAutoRotating = state;
+            controls.autoRotate = state;
+            const btn = document.getElementById('btn-autorotate');
+            const dot = document.getElementById('autorotate-dot');
+            if (state) {
+                btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 transition hover:bg-emerald-500/25';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+            } else {
+                btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 bg-slate-800/70 border border-white/10 transition hover:bg-slate-700/70';
+                dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+            }
+        }
+
+        document.querySelectorAll('.view-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active', 'bg-white/15'));
+                btn.classList.add('active', 'bg-white/15');
+                setAutoRotate(false);
+
+                const view = btn.dataset.view;
+                if (view === 'overview') {
+                    animateCameraTo(new THREE.Vector3(0, 2.2, 15.5));
+                } else if (view === 'north') {
+                    animateCameraTo(new THREE.Vector3(0, 12.5, 8.5));
+                } else if (view === 'equator') {
+                    animateCameraTo(new THREE.Vector3(0, 0.3, 14.5));
+                } else if (view === 'south') {
+                    animateCameraTo(new THREE.Vector3(0, -12.5, 8.5));
+                }
+            });
+        });
+
+        document.getElementById('btn-autorotate').addEventListener('click', () => {
+            setAutoRotate(!isAutoRotating);
+        });
+
+        document.getElementById('btn-toggle-labels').addEventListener('click', () => {
+            labelsVisible = !labelsVisible;
+            document.body.classList.toggle('labels-hidden', !labelsVisible);
+            document.getElementById('label-toggle-text').textContent = labelsVisible ? 'Labels : ON' : 'Labels : OFF';
+            applyFilters();
+        });
+
+        // Navigation panneau latéral
+        document.getElementById('btn-show-overview').addEventListener('click', showOverviewPanel);
+        document.getElementById('btn-back-legend').addEventListener('click', showOverviewPanel);
+
+        document.getElementById('btn-prev-node').addEventListener('click', () => {
+            const idx = cvElements.findIndex(e => e.id === selectedNodeId);
+            const prevIdx = (idx - 1 + cvElements.length) % cvElements.length;
+            selectElement(cvElements[prevIdx].id, true);
+        });
+
+        document.getElementById('btn-next-node').addEventListener('click', () => {
+            const idx = cvElements.findIndex(e => e.id === selectedNodeId);
+            const nextIdx = (idx + 1) % cvElements.length;
+            selectElement(cvElements[nextIdx].id, true);
+        });
+
+        // Boutons de filtres
+        document.querySelectorAll('.filter-domain-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-domain-btn').forEach(b => b.classList.remove('active', 'bg-white/15', 'text-white'));
+                btn.classList.add('active', 'bg-white/15', 'text-white');
+                currentDomainFilter = btn.dataset.domain;
+                applyFilters();
+            });
+        });
+
+        document.querySelectorAll('.filter-mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-mode-btn').forEach(b => b.classList.remove('active', 'bg-white/15', 'text-white'));
+                btn.classList.add('active', 'bg-white/15', 'text-white');
+                currentModeFilter = btn.dataset.mode;
+                applyFilters();
+            });
+        });
+
+        document.getElementById('btn-reset-filters').addEventListener('click', () => {
+            currentDomainFilter = 'all';
+            currentModeFilter = 'all';
+            document.querySelector('.filter-domain-btn[data-domain="all"]').click();
+            document.querySelector('.filter-mode-btn[data-mode="all"]').click();
+        });
+
+        // ============================================================================
+        // 6. EXPORT PNG HAUTE QUALITÉ (Sphère 3D + Étiquettes projetées + Cartouche)
+        // ============================================================================
+        function showToast(msg) {
+            const toast = document.getElementById('toast-notification');
+            document.getElementById('toast-message').textContent = msg;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 3200);
+        }
+
+        document.getElementById('btn-export-png').addEventListener('click', () => {
+            try {
+                // Rendu immédiat de la scène 3D
+                renderer.render(scene, camera);
+
+                const srcCanvas = renderer.domElement;
+                const exportCanvas = document.createElement('canvas');
+                const scale = 2; // Haute résolution
+                exportCanvas.width = srcCanvas.width * scale;
+                exportCanvas.height = srcCanvas.height * scale;
+
+                const ctx = exportCanvas.getContext('2d');
+                ctx.scale(scale, scale);
+
+                const w = srcCanvas.width / (window.devicePixelRatio || 1);
+                const h = srcCanvas.height / (window.devicePixelRatio || 1);
+
+                // 1. Fond dégradé identique à l'écran
+                const bgGrad = ctx.createRadialGradient(w * 0.45, h * 0.5, 20, w * 0.45, h * 0.5, Math.max(w, h) * 0.7);
+                bgGrad.addColorStop(0, '#111936');
+                bgGrad.addColorStop(0.6, '#090d1a');
+                bgGrad.addColorStop(1, '#05070e');
+                ctx.fillStyle = bgGrad;
+                ctx.fillRect(0, 0, w, h);
+
+                // 2. Copie du rendu WebGL de la sphère
+                ctx.drawImage(srcCanvas, 0, 0, w, h);
+
+                // 3. Projection 2D des étiquettes des pôles et des 12 points visibles
+                ctx.textBaseline = 'middle';
+
+                // Étiquettes des Pôles
+                const poles = [
+                    { text: '▲ PÔLE MACHINES', pos: new THREE.Vector3(0, SPHERE_RADIUS * 1.24, 0), color: '#38bdf8', bg: 'rgba(14,165,233,0.18)' },
+                    { text: '▼ PÔLE HUMAINS', pos: new THREE.Vector3(0, -SPHERE_RADIUS * 1.24, 0), color: '#c084fc', bg: 'rgba(168,85,247,0.18)' }
+                ];
+
+                poles.forEach(p => {
+                    const proj = p.pos.clone().project(camera);
+                    const x = (proj.x * 0.5 + 0.5) * w;
+                    const y = (-proj.y * 0.5 + 0.5) * h;
+                    ctx.font = 'bold 11px Inter, sans-serif';
+                    const tw = ctx.measureText(p.text).width;
+                    ctx.fillStyle = p.bg;
+                    ctx.beginPath();
+                    ctx.roundRect(x - tw / 2 - 10, y - 11, tw + 20, 22, 11);
+                    ctx.fill();
+                    ctx.fillStyle = p.color;
+                    ctx.textAlign = 'center';
+                    ctx.fillText(p.text, x, y);
+                });
+
+                // Étiquettes des nœuds (triées de l'arrière vers l'avant pour éviter les recouvrements)
+                const projectedNodes = nodeObjects.map(n => {
+                    const worldPos = new THREE.Vector3();
+                    n.group.getWorldPosition(worldPos);
+                    const camDist = camera.position.distanceTo(worldPos);
+                    const proj = worldPos.clone().project(camera);
+                    return {
+                        node: n,
+                        x: (proj.x * 0.5 + 0.5) * w,
+                        y: (-proj.y * 0.5 + 0.5) * h - 18,
+                        camDist
+                    };
+                }).sort((a, b) => b.camDist - a.camDist);
+
+                projectedNodes.forEach(({ node, x, y }) => {
+                    if (node.mesh.material && node.mesh.material.opacity < 0.3) return;
+                    const text = node.data.shortTitle;
+                    ctx.font = node.data.isStar ? 'bold 12px Inter, sans-serif' : '500 11px Inter, sans-serif';
+                    const tw = ctx.measureText(text).width;
+                    const padX = 9;
+                    const boxH = 22;
+
+                    ctx.fillStyle = node.data.isStar ? 'rgba(69, 26, 3, 0.88)' : 'rgba(10, 15, 30, 0.84)';
+                    ctx.strokeStyle = node.data.isStar ? '#fbbf24' : 'rgba(255,255,255,0.22)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.roundRect(x - tw / 2 - padX, y - boxH / 2, tw + padX * 2, boxH, 11);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = node.data.isStar ? '#fef08a' : '#f8fafc';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(text, x, y);
+                });
+
+                // 4. Cartouche titre & légende synthétique en bas à gauche de l'export
+                ctx.textAlign = 'left';
+                ctx.fillStyle = 'rgba(10, 15, 30, 0.85)';
+                ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+                ctx.beginPath();
+                ctx.roundRect(20, 20, 310, 62, 12);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = 'bold 10px Inter, sans-serif';
+                ctx.fillText('MASTER HUMANITÉS NUMÉRIQUES', 34, 38);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 16px Inter, sans-serif';
+                ctx.fillText('Carte-CV Sphérique (12 éléments)', 34, 60);
+
+                // Légende compacte en bas
+                ctx.fillStyle = 'rgba(10, 15, 30, 0.85)';
+                ctx.beginPath();
+                ctx.roundRect(20, h - 54, Math.min(w - 40, 620), 36, 10);
+                ctx.fill();
+                ctx.stroke();
+
+                const legendItems = [
+                    { color: '#fbbf24', label: '★ Humanités Numériques' },
+                    { color: '#38bdf8', label: 'Numérique & Analyse' },
+                    { color: '#c084fc', label: 'Engagement citoyen (1 an)' },
+                    { color: '#fb923c', label: 'Écriture, Philo & Judo' }
+                ];
+                let lx = 34;
+                ctx.font = '500 11px Inter, sans-serif';
+                legendItems.forEach(li => {
+                    ctx.fillStyle = li.color;
+                    ctx.beginPath();
+                    ctx.arc(lx + 4, h - 36, 4.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.fillText(li.label, lx + 14, h - 36);
+                    lx += ctx.measureText(li.label).width + 32;
+                });
+
+                // Déclenchement du téléchargement
+                const link = document.createElement('a');
+                link.download = 'carte_cv_spherique_HN.png';
+                link.href = exportCanvas.toDataURL('image/png');
+                link.click();
+
+                showToast('Image PNG haute qualité téléchargée !');
+            } catch (err) {
+                console.error('Erreur lors de l’export PNG :', err);
+                showToast('Impossible d’exporter l’image sur ce navigateur.');
+            }
+        });
+
+        // ============================================================================
+        // 7. BOUCLE D'ANIMATION & REDIMENSIONNEMENT RESPONSIVE
+        // ============================================================================
+        function onWindowResize() {
+            if (!container || !renderer || !camera) return;
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+            labelRenderer.setSize(width, height);
+        }
+
+        window.addEventListener('resize', onWindowResize);
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsed = clock.getElapsedTime();
+
+            // Animation subtile de l'Étoile Humanités Numériques
+            if (starMesh && starRingMesh) {
+                starMesh.rotation.y = elapsed * 1.1;
+                starRingMesh.rotation.z = -elapsed * 0.7;
+                starRingMesh.rotation.x = Math.sin(elapsed * 0.8) * 0.35;
+                const pulse = 1 + Math.sin(elapsed * 3) * 0.06;
+                starMesh.scale.set(pulse, pulse, pulse);
+            }
+
+            // Transition fluide de caméra lors d'un clic sur un point ou un bouton de vue
+            if (cameraTween) {
+                cameraTween.progress += 0.045;
+                const t = Math.min(cameraTween.progress, 1);
+                // Ease out cubic
+                const ease = 1 - Math.pow(1 - t, 3);
+                camera.position.lerpVectors(cameraTween.startPos, cameraTween.endPos, ease);
+                if (t >= 1) {
+                    cameraTween = null;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initThree();
+            renderNodesList();
+            animate();
+        };
+    </script>
+</body>
+</html>
